@@ -1,0 +1,10 @@
+{
+  "id": "obsidian-mcp-bridge",
+  "name": "MCP Bridge",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "Expose Obsidian API and plugin capabilities as HTTP MCP tools for AI agents.",
+  "author": "Wang Cong",
+  "authorUrl": "",
+  "isDesktopOnly": true
+}

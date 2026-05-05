@@ -1,0 +1,2440 @@
+"use strict";
+var __create = Object.create;
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
+var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+// src/main.ts
+var main_exports = {};
+__export(main_exports, {
+  default: () => McpBridgePlugin
+});
+module.exports = __toCommonJS(main_exports);
+var import_obsidian5 = require("obsidian");
+
+// src/settings/defaults.ts
+var DEFAULT_SETTINGS = {
+  port: 27124,
+  apiKey: "",
+  enableAuditLog: true,
+  writableFolders: [],
+  allowCommandExecution: true,
+  developerMode: false
+};
+
+// src/adapters/settingsTab.ts
+var import_obsidian = require("obsidian");
+var McpBridgeSettingsTab = class extends import_obsidian.PluginSettingTab {
+  plugin;
+  constructor(app, plugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+  display() {
+    const { containerEl } = this;
+    containerEl.empty();
+    containerEl.createEl("h2", { text: "MCP Bridge \u8BBE\u7F6E" });
+    const isRunning = () => this.plugin.httpServer?.isRunning() ?? false;
+    new import_obsidian.Setting(containerEl).setName("\u76D1\u542C\u7AEF\u53E3").setDesc("\u672C\u5730 HTTP \u670D\u52A1\u7AEF\u53E3\uFF08\u4FEE\u6539\u540E\u9700\u91CD\u542F\u670D\u52A1\uFF09").addText(
+      (text) => text.setPlaceholder("27124").setValue(String(this.plugin.settings.port)).onChange(async (value) => {
+        const port = parseInt(value, 10);
+        if (!isNaN(port) && port > 1024 && port < 65535) {
+          this.plugin.settings.port = port;
+          await this.plugin.saveSettings();
+        }
+      })
+    );
+    new import_obsidian.Setting(containerEl).setName("API Key").setDesc("Bearer Token\uFF0C\u7559\u7A7A\u5219\u7981\u7528\u9274\u6743\uFF08\u4E0D\u63A8\u8350\u5728\u751F\u4EA7\u73AF\u5883\u7559\u7A7A\uFF09").addText(
+      (text) => text.setPlaceholder("your-secret-key").setValue(this.plugin.settings.apiKey).onChange(async (value) => {
+        this.plugin.settings.apiKey = value.trim();
+        await this.plugin.saveSettings();
+      })
+    );
+    new import_obsidian.Setting(containerEl).setName("\u53EF\u5199\u76EE\u5F55").setDesc("\u6BCF\u884C\u4E00\u4E2A vault \u5185\u76F8\u5BF9\u8DEF\u5F84\uFF1B\u7559\u7A7A\u8868\u793A\u6574\u4E2A vault \u90FD\u53EF\u5199").addTextArea(
+      (textArea) => textArea.setPlaceholder("Projects/\nInbox/").setValue(this.plugin.settings.writableFolders.join("\n")).onChange(async (value) => {
+        this.plugin.settings.writableFolders = value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+        await this.plugin.saveSettings();
+      })
+    );
+    new import_obsidian.Setting(containerEl).setName("\u5141\u8BB8\u6267\u884C\u547D\u4EE4").setDesc("\u662F\u5426\u5141\u8BB8 agent \u8C03\u7528 execute_command \u5DE5\u5177").addToggle(
+      (toggle) => toggle.setValue(this.plugin.settings.allowCommandExecution).onChange(async (value) => {
+        this.plugin.settings.allowCommandExecution = value;
+        await this.plugin.saveSettings();
+      })
+    );
+    new import_obsidian.Setting(containerEl).setName("\u542F\u7528\u5BA1\u8BA1\u65E5\u5FD7").setDesc("\u8BB0\u5F55\u6BCF\u6B21\u5DE5\u5177\u8C03\u7528\u7684\u4FE1\u606F").addToggle(
+      (toggle) => toggle.setValue(this.plugin.settings.enableAuditLog).onChange(async (value) => {
+        this.plugin.settings.enableAuditLog = value;
+        await this.plugin.saveSettings();
+      })
+    );
+    new import_obsidian.Setting(containerEl).setName("\u5F00\u53D1\u8005\u6A21\u5F0F").setDesc("\u542F\u7528 /mcp/audit \u7B49\u5F00\u53D1\u8C03\u8BD5\u63A5\u53E3").addToggle(
+      (toggle) => toggle.setValue(this.plugin.settings.developerMode).onChange(async (value) => {
+        this.plugin.settings.developerMode = value;
+        await this.plugin.saveSettings();
+      })
+    );
+    const statusEl = containerEl.createEl("p", {
+      text: isRunning() ? `\u2705 \u670D\u52A1\u8FD0\u884C\u4E2D\uFF1Ahttp://127.0.0.1:${this.plugin.settings.port}` : "\u274C \u670D\u52A1\u672A\u8FD0\u884C"
+    });
+    new import_obsidian.Setting(containerEl).setName("\u670D\u52A1\u63A7\u5236").addButton(
+      (btn) => btn.setButtonText(isRunning() ? "\u91CD\u542F\u670D\u52A1" : "\u542F\u52A8\u670D\u52A1").onClick(async () => {
+        if (!this.plugin.httpServer) {
+          throw new Error("HTTP server is not initialized yet.");
+        }
+        await this.plugin.httpServer.restart();
+        statusEl.setText(
+          `\u2705 \u670D\u52A1\u8FD0\u884C\u4E2D\uFF1Ahttp://127.0.0.1:${this.plugin.settings.port}`
+        );
+      })
+    );
+  }
+};
+
+// src/core/toolRegistry.ts
+var ToolRegistry = class {
+  tools = /* @__PURE__ */ new Map();
+  /**
+   * 注册一个工具。
+   * @param descriptor 工具描述符（名称、说明、schema）
+   * @param handler    工具执行函数
+   * @param source     来源标识，例如 "obsidian/vault"、"adapter/dataview"、"inject/my-plugin"
+   */
+  register(descriptor, handler, source) {
+    if (this.tools.has(descriptor.name)) {
+      console.warn(
+        `[MCPBridge] Tool "${descriptor.name}" already registered from "${this.tools.get(descriptor.name).source}", overwriting with source "${source}".`
+      );
+    }
+    this.tools.set(descriptor.name, { descriptor, handler, source });
+  }
+  /**
+   * 批量注册工具。
+   */
+  registerMany(items, source) {
+    for (const item of items) {
+      this.register(item.descriptor, item.handler, source);
+    }
+  }
+  /**
+   * 注销一个工具。
+   */
+  unregister(name) {
+    return this.tools.delete(name);
+  }
+  /**
+   * 注销某一来源注册的所有工具。
+   */
+  unregisterBySource(source) {
+    for (const [name, tool] of this.tools.entries()) {
+      if (tool.source === source) {
+        this.tools.delete(name);
+      }
+    }
+  }
+  /**
+   * 查找工具处理器。
+   */
+  resolve(name) {
+    return this.tools.get(name);
+  }
+  /**
+   * 返回全部工具描述符列表（用于 tools/list 接口）。
+   */
+  listDescriptors() {
+    return Array.from(this.tools.values()).map((t) => t.descriptor);
+  }
+  /**
+   * 按来源列出工具。
+   */
+  listBySource() {
+    const result = {};
+    for (const [name, tool] of this.tools.entries()) {
+      if (!result[tool.source])
+        result[tool.source] = [];
+      result[tool.source].push(name);
+    }
+    return result;
+  }
+};
+
+// src/core/auditLogger.ts
+var AuditLogger = class {
+  entries = [];
+  maxEntries = 1e3;
+  enabled;
+  constructor(enabled) {
+    this.enabled = enabled;
+  }
+  setEnabled(enabled) {
+    this.enabled = enabled;
+  }
+  log(entry) {
+    if (!this.enabled)
+      return;
+    this.entries.unshift(entry);
+    if (this.entries.length > this.maxEntries) {
+      this.entries.length = this.maxEntries;
+    }
+  }
+  getEntries(limit = 100) {
+    return this.entries.slice(0, limit);
+  }
+  clear() {
+    this.entries = [];
+  }
+};
+
+// src/server/httpServer.ts
+var http = __toESM(require("http"));
+
+// src/server/auth.ts
+function verifyAuth(req, apiKey) {
+  if (!apiKey)
+    return true;
+  const authHeader = req.headers["authorization"] ?? "";
+  if (!authHeader.startsWith("Bearer "))
+    return false;
+  const token = authHeader.slice(7).trim();
+  return token === apiKey;
+}
+
+// src/core/serializer.ts
+var MAX_DEPTH = 8;
+function safeSerialize(value, depth = 0, seen = /* @__PURE__ */ new WeakSet()) {
+  if (depth > MAX_DEPTH)
+    return "[MaxDepthReached]";
+  if (value === null || value === void 0)
+    return value;
+  const type = typeof value;
+  if (type === "string" || type === "number" || type === "boolean") {
+    return value;
+  }
+  if (type === "function")
+    return "[Function]";
+  if (type === "symbol")
+    return "[Symbol]";
+  if (type === "bigint")
+    return value.toString();
+  if (typeof Node !== "undefined" && value instanceof Node) {
+    return "[DOMNode]";
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => safeSerialize(item, depth + 1, seen));
+  }
+  if (type === "object") {
+    return serializeObject(value, depth, seen);
+  }
+  return String(value);
+}
+function serializeObject(obj, depth, seen) {
+  if (seen.has(obj))
+    return "[Circular]";
+  seen.add(obj);
+  const result = {};
+  for (const key of Object.keys(obj)) {
+    try {
+      const val = obj[key];
+      if (typeof val === "function")
+        continue;
+      result[key] = safeSerialize(val, depth + 1, seen);
+    } catch {
+      result[key] = "[SerializeError]";
+    }
+  }
+  return result;
+}
+
+// src/server/mcpProtocol.ts
+var MCP_PROTOCOL_VERSION = "2025-03-26";
+var SUPPORTED_PROTOCOL_VERSIONS = [MCP_PROTOCOL_VERSION];
+async function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = "";
+    req.on("data", (chunk) => {
+      raw += chunk.toString("utf8");
+      if (raw.length > 1e6) {
+        reject(new Error("Request body too large"));
+      }
+    });
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(raw || "{}"));
+      } catch {
+        reject(new Error("Invalid JSON body"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+function sendJson(res, status, data) {
+  const body = JSON.stringify(safeSerialize(data));
+  res.writeHead(status, {
+    "Content-Type": "application/json",
+    "Content-Length": Buffer.byteLength(body),
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
+  });
+  res.end(body);
+}
+function sendEmpty(res, status) {
+  res.writeHead(status, {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
+  });
+  res.end();
+}
+function sendRpcError(res, id, code, message, data) {
+  const body = {
+    jsonrpc: "2.0",
+    id,
+    error: {
+      code,
+      message,
+      data: safeSerialize(data)
+    }
+  };
+  sendJson(res, 200, body);
+}
+async function executeTool(auditLogger, registered, args) {
+  const startMs = Date.now();
+  let success = false;
+  let errorMsg;
+  try {
+    const result = await registered.handler(args);
+    success = true;
+    return {
+      content: [
+        {
+          type: "text",
+          text: typeof result === "string" ? result : JSON.stringify(safeSerialize(result))
+        }
+      ],
+      ...result && typeof result === "object" && !Array.isArray(result) ? { structuredContent: safeSerialize(result) } : {}
+    };
+  } catch (error) {
+    errorMsg = error instanceof Error ? error.message : String(error);
+    return {
+      content: [{ type: "text", text: `Error: ${errorMsg}` }],
+      isError: true
+    };
+  } finally {
+    auditLogger.log({
+      ts: Date.now(),
+      tool: registered.descriptor.name,
+      source: registered.source,
+      args,
+      success,
+      durationMs: Date.now() - startMs,
+      error: errorMsg
+    });
+  }
+}
+function handleListTools(_req, res, registry) {
+  sendJson(res, 200, { tools: registry.listDescriptors() });
+}
+async function handleCallTool(req, res, registry, auditLogger) {
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (e) {
+    sendJson(res, 400, { error: { code: -32700, message: "Parse error" } });
+    return;
+  }
+  const { name, arguments: args = {} } = body;
+  if (!name) {
+    sendJson(res, 400, {
+      error: { code: -32602, message: "Missing tool name" }
+    });
+    return;
+  }
+  if (!registry.resolve(name)) {
+    sendJson(res, 404, {
+      error: { code: -32601, message: `Tool not found: "${name}"` }
+    });
+    return;
+  }
+  sendJson(
+    res,
+    200,
+    await executeTool(auditLogger, registry.resolve(name), args)
+  );
+}
+async function handleRpcRequest(req, res, registry, auditLogger) {
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch {
+    sendRpcError(res, null, -32700, "Parse error");
+    return;
+  }
+  const messages = Array.isArray(body) ? body : [body];
+  if (messages.length === 0) {
+    sendRpcError(res, null, -32600, "Invalid Request");
+    return;
+  }
+  const responses = [];
+  let hadRequest = false;
+  for (const message of messages) {
+    if (!message || typeof message !== "object" || Array.isArray(message)) {
+      responses.push({
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32600, message: "Invalid Request" }
+      });
+      hadRequest = true;
+      continue;
+    }
+    const rpc = message;
+    const id = "id" in rpc && (typeof rpc.id === "string" || typeof rpc.id === "number" || rpc.id === null) ? rpc.id : null;
+    const isRequest = "id" in rpc;
+    const method = rpc.method;
+    if (rpc.jsonrpc !== "2.0" || !method) {
+      if (isRequest) {
+        responses.push({
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32600, message: "Invalid Request" }
+        });
+        hadRequest = true;
+      }
+      continue;
+    }
+    if (method === "initialize") {
+      if (!isRequest)
+        continue;
+      hadRequest = true;
+      const requestedVersion = typeof rpc.params?.["protocolVersion"] === "string" ? rpc.params["protocolVersion"] : MCP_PROTOCOL_VERSION;
+      const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(requestedVersion) ? requestedVersion : MCP_PROTOCOL_VERSION;
+      responses.push({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          protocolVersion,
+          capabilities: {
+            tools: {}
+          },
+          serverInfo: {
+            name: "mcp-bridge",
+            version: "0.1.0"
+          },
+          instructions: "Use tools/list to inspect tools and tools/call to invoke them."
+        }
+      });
+      continue;
+    }
+    if (method === "ping") {
+      if (!isRequest)
+        continue;
+      hadRequest = true;
+      responses.push({
+        jsonrpc: "2.0",
+        id,
+        result: {}
+      });
+      continue;
+    }
+    if (method === "notifications/initialized") {
+      continue;
+    }
+    if (method.startsWith("notifications/")) {
+      continue;
+    }
+    if (method === "tools/list") {
+      if (!isRequest)
+        continue;
+      hadRequest = true;
+      responses.push({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          tools: registry.listDescriptors()
+        }
+      });
+      continue;
+    }
+    if (method === "tools/call") {
+      if (!isRequest)
+        continue;
+      hadRequest = true;
+      const name = rpc.params?.["name"];
+      const args = rpc.params?.["arguments"] ?? {};
+      if (typeof name !== "string" || !name) {
+        responses.push({
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32602, message: "Missing tool name" }
+        });
+        continue;
+      }
+      const registered = registry.resolve(name);
+      if (!registered) {
+        responses.push({
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32602, message: `Unknown tool: ${name}` }
+        });
+        continue;
+      }
+      responses.push({
+        jsonrpc: "2.0",
+        id,
+        result: safeSerialize(await executeTool(auditLogger, registered, args))
+      });
+      continue;
+    }
+    if (isRequest) {
+      hadRequest = true;
+      responses.push({
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32601, message: `Method not found: "${method}"` }
+      });
+    }
+  }
+  if (!hadRequest) {
+    sendEmpty(res, 202);
+    return;
+  }
+  sendJson(res, 200, Array.isArray(body) ? responses : responses[0]);
+}
+
+// src/server/router.ts
+function isAllowedOrigin(origin) {
+  if (!origin)
+    return true;
+  return /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin);
+}
+function createRouter(registry, auditLogger, getSettings) {
+  return async (req, res) => {
+    const settings = getSettings();
+    const { method, url } = req;
+    if (method === "OPTIONS") {
+      res.writeHead(204, {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type"
+      });
+      res.end();
+      return;
+    }
+    if (url === "/health" && method === "GET") {
+      sendJson(res, 200, {
+        status: "ok",
+        version: "0.1.0",
+        tools: registry.listDescriptors().length
+      });
+      return;
+    }
+    if (!verifyAuth(req, settings.apiKey)) {
+      sendJson(res, 401, {
+        error: { code: 401, message: "Unauthorized" }
+      });
+      return;
+    }
+    if (!isAllowedOrigin(req.headers.origin)) {
+      sendJson(res, 403, {
+        error: { code: 403, message: "Forbidden origin" }
+      });
+      return;
+    }
+    if ((url === "/" || url === "/mcp") && method === "POST") {
+      await handleRpcRequest(req, res, registry, auditLogger);
+      return;
+    }
+    if ((url === "/" || url === "/mcp") && method === "GET") {
+      sendJson(res, 405, {
+        error: {
+          code: 405,
+          message: "GET is not supported on this MCP endpoint. Use POST JSON-RPC requests."
+        }
+      });
+      return;
+    }
+    if ((url === "/" || url === "/mcp") && method === "DELETE") {
+      sendJson(res, 405, {
+        error: {
+          code: 405,
+          message: "DELETE is not supported by this stateless MCP endpoint."
+        }
+      });
+      return;
+    }
+    if (url === "/mcp/tools" && method === "GET") {
+      handleListTools(req, res, registry);
+      return;
+    }
+    if (url === "/mcp/call" && method === "POST") {
+      await handleCallTool(req, res, registry, auditLogger);
+      return;
+    }
+    if (url === "/mcp/audit" && method === "GET" && settings.developerMode) {
+      sendJson(res, 200, { entries: auditLogger.getEntries(50) });
+      return;
+    }
+    if (url === "/mcp/sources" && method === "GET") {
+      sendJson(res, 200, { sources: registry.listBySource() });
+      return;
+    }
+    sendJson(res, 404, { error: { code: 404, message: "Not found" } });
+  };
+}
+
+// src/server/httpServer.ts
+var McpHttpServer = class {
+  server = null;
+  registry;
+  auditLogger;
+  getSettings;
+  constructor(registry, auditLogger, getSettings) {
+    this.registry = registry;
+    this.auditLogger = auditLogger;
+    this.getSettings = getSettings;
+  }
+  /** 启动服务，绑定到 127.0.0.1 */
+  start() {
+    return new Promise((resolve, reject) => {
+      if (this.server) {
+        resolve();
+        return;
+      }
+      const router = createRouter(
+        this.registry,
+        this.auditLogger,
+        this.getSettings
+      );
+      this.server = http.createServer(router);
+      const { port } = this.getSettings();
+      this.server.listen(port, "127.0.0.1", () => {
+        console.log(`[MCPBridge] HTTP server started on 127.0.0.1:${port}`);
+        resolve();
+      });
+      this.server.on("error", (err) => {
+        console.error("[MCPBridge] HTTP server error:", err);
+        reject(err);
+      });
+    });
+  }
+  /** 停止服务 */
+  stop() {
+    return new Promise((resolve) => {
+      if (!this.server) {
+        resolve();
+        return;
+      }
+      this.server.close(() => {
+        console.log("[MCPBridge] HTTP server stopped.");
+        this.server = null;
+        resolve();
+      });
+    });
+  }
+  /** 重启服务（端口变更时调用） */
+  async restart() {
+    await this.stop();
+    await this.start();
+  }
+  isRunning() {
+    return this.server !== null && this.server.listening;
+  }
+};
+
+// src/obsidian/graphService.ts
+var GraphService = class {
+  app;
+  graph = { nodes: {}, outEdges: {}, inEdges: {} };
+  built = false;
+  constructor(app) {
+    this.app = app;
+  }
+  // ── 图构建 ────────────────────────────────────────────────────────────────
+  /** 首次完整构建图索引 */
+  async buildIndex() {
+    this.graph = { nodes: {}, outEdges: {}, inEdges: {} };
+    const files = this.app.vault.getMarkdownFiles();
+    for (const file of files) {
+      await this.indexFile(file);
+    }
+    this.built = true;
+    console.log(`[MCPBridge] Graph indexed: ${files.length} notes`);
+  }
+  /** 增量更新单个文件 */
+  async indexFile(file) {
+    const cache = this.app.metadataCache.getFileCache(file);
+    const path = file.path;
+    const content = await this.readContent(file);
+    const node = {
+      path,
+      basename: file.basename,
+      tags: cache?.tags?.map((t) => t.tag) ?? [],
+      aliases: cache?.frontmatter?.["aliases"] ?? [],
+      mtime: file.stat.mtime,
+      frontmatter: cache?.frontmatter ? { ...cache.frontmatter } : void 0
+    };
+    this.graph.nodes[path] = node;
+    if (this.graph.outEdges[path]) {
+      for (const oldEdge of this.graph.outEdges[path]) {
+        const inList = this.graph.inEdges[oldEdge.to];
+        if (inList) {
+          this.graph.inEdges[oldEdge.to] = inList.filter(
+            (e) => e.from !== path
+          );
+        }
+      }
+    }
+    this.graph.outEdges[path] = [];
+    const resolvedLinks = this.app.metadataCache.resolvedLinks[path] ?? {};
+    for (const targetPath of Object.keys(resolvedLinks)) {
+      const rawLinks = cache?.links ?? [];
+      const matchingLinks = rawLinks.filter((l) => {
+        const dest = this.app.metadataCache.getFirstLinkpathDest(
+          l.link,
+          path
+        );
+        return dest?.path === targetPath;
+      });
+      for (const link of matchingLinks) {
+        const context = this.extractLinkContext(content, link.original ?? link.link);
+        const edge = {
+          from: path,
+          to: targetPath,
+          type: "wikilink",
+          context,
+          heading: link.displayText
+        };
+        this.graph.outEdges[path].push(edge);
+        if (!this.graph.inEdges[targetPath]) {
+          this.graph.inEdges[targetPath] = [];
+        }
+        this.graph.inEdges[targetPath].push(edge);
+      }
+      if (matchingLinks.length === 0) {
+        const edge = { from: path, to: targetPath, type: "markdown" };
+        this.graph.outEdges[path].push(edge);
+        if (!this.graph.inEdges[targetPath]) {
+          this.graph.inEdges[targetPath] = [];
+        }
+        this.graph.inEdges[targetPath].push(edge);
+      }
+    }
+  }
+  /** 从文件内容中提取链接附近的上下文（前后 80 字符） */
+  async readContent(file) {
+    try {
+      return await this.app.vault.cachedRead(file);
+    } catch {
+      return "";
+    }
+  }
+  extractLinkContext(content, linkText) {
+    const idx = content.indexOf(linkText);
+    if (idx === -1)
+      return "";
+    const start = Math.max(0, idx - 80);
+    const end = Math.min(content.length, idx + linkText.length + 80);
+    return content.slice(start, end).replace(/\n/g, " ").trim();
+  }
+  /** 删除文件时清理索引 */
+  removeFile(path) {
+    delete this.graph.nodes[path];
+    const outEdges = this.graph.outEdges[path] ?? [];
+    for (const edge of outEdges) {
+      if (this.graph.inEdges[edge.to]) {
+        this.graph.inEdges[edge.to] = this.graph.inEdges[edge.to].filter(
+          (e) => e.from !== path
+        );
+      }
+    }
+    delete this.graph.outEdges[path];
+    delete this.graph.inEdges[path];
+  }
+  // ── 查询接口 ──────────────────────────────────────────────────────────────
+  isReady() {
+    return this.built;
+  }
+  getNode(path) {
+    return this.graph.nodes[path];
+  }
+  getOutEdges(path) {
+    return this.graph.outEdges[path] ?? [];
+  }
+  getInEdges(path) {
+    return this.graph.inEdges[path] ?? [];
+  }
+  /**
+   * 局部子图扩展：从起始节点 BFS 扩展 depth 层，
+   * 每层最多保留 limitPerHop 个节点。
+   */
+  expandNeighbors(startPath, depth = 2, limitPerHop = 20) {
+    const visitedNodes = /* @__PURE__ */ new Set([startPath]);
+    const resultEdges = [];
+    let frontier = [startPath];
+    for (let d = 0; d < depth; d++) {
+      const nextFrontier = [];
+      for (const current of frontier) {
+        const neighbors = [
+          ...this.getOutEdges(current),
+          ...this.getInEdges(current)
+        ];
+        let count = 0;
+        for (const edge of neighbors) {
+          const neighbor = edge.from === current ? edge.to : edge.from;
+          if (!visitedNodes.has(neighbor)) {
+            visitedNodes.add(neighbor);
+            resultEdges.push(edge);
+            nextFrontier.push(neighbor);
+            count++;
+            if (count >= limitPerHop)
+              break;
+          }
+        }
+      }
+      frontier = nextFrontier;
+      if (frontier.length === 0)
+        break;
+    }
+    const nodes = Array.from(visitedNodes).map((p) => this.graph.nodes[p]).filter(Boolean);
+    return { nodes, edges: resultEdges };
+  }
+  /**
+   * 相关笔记综合评分排序。
+   * 结合文本匹配、backlink、outlink、共引、元数据、时间、MOC。
+   */
+  rankRelatedNotes(query, startPath, limit = 10, depth = 2) {
+    const queryLower = query.toLowerCase();
+    const queryTerms = queryLower.split(/\s+/).filter(Boolean);
+    const candidates = Object.values(this.graph.nodes);
+    const startOutPaths = new Set(
+      startPath ? this.getOutEdges(startPath).map((e) => e.to) : []
+    );
+    const startInPaths = new Set(
+      startPath ? this.getInEdges(startPath).map((e) => e.from) : []
+    );
+    const coCitationTargets = new Set(
+      startPath ? this.getOutEdges(startPath).map((e) => e.to) : []
+    );
+    const now = Date.now();
+    const ONE_MONTH = 30 * 24 * 60 * 60 * 1e3;
+    const ranked = candidates.filter((n) => n.path !== startPath).map((node) => {
+      const searchText = [
+        node.basename,
+        ...node.tags,
+        ...node.aliases,
+        node.frontmatter?.["title"] ?? ""
+      ].join(" ").toLowerCase();
+      const textScore = queryTerms.length > 0 ? queryTerms.filter((t) => searchText.includes(t)).length / queryTerms.length : 0;
+      const backlinkCount = this.getInEdges(node.path).length;
+      const backlinkScore = Math.min(backlinkCount / 10, 1);
+      const outlinkScore = startOutPaths.has(node.path) ? 1 : startInPaths.has(node.path) ? 0.5 : 0;
+      const sharedTargets = this.getOutEdges(node.path).filter(
+        (e) => coCitationTargets.has(e.to)
+      ).length;
+      const coCitationScore = Math.min(sharedTargets / 5, 1);
+      const metadataScore = queryTerms.length > 0 ? node.tags.some(
+        (tag) => queryTerms.some((t) => tag.toLowerCase().includes(t))
+      ) ? 1 : 0 : 0;
+      const recencyScore = Math.max(
+        0,
+        1 - (now - node.mtime) / ONE_MONTH
+      );
+      const mocBoost = /moc|index|map of content/i.test(node.path) ? 1 : 0;
+      const score = 0.35 * textScore + 0.2 * backlinkScore + 0.15 * outlinkScore + 0.1 * coCitationScore + 0.1 * metadataScore + 0.05 * recencyScore + 0.05 * mocBoost;
+      const matchedContexts = this.getInEdges(node.path).slice(0, 3).map((edge) => ({
+        source: edge.from,
+        heading: edge.heading,
+        excerpt: edge.context ?? ""
+      }));
+      return {
+        path: node.path,
+        score,
+        reasons: {
+          textScore,
+          backlinkScore,
+          outlinkScore,
+          coCitationScore,
+          metadataScore,
+          recencyScore,
+          mocBoost
+        },
+        matchedContexts
+      };
+    }).filter((r) => r.score > 0.01).sort((a, b) => b.score - a.score).slice(0, limit);
+    return ranked;
+  }
+  /**
+   * 找桥接节点：同时连接 pathA 附近和 pathB 附近的笔记。
+   */
+  findBridgeNotes(pathA, pathB, limit = 5) {
+    const neighborA = /* @__PURE__ */ new Set([
+      pathA,
+      ...this.getOutEdges(pathA).map((e) => e.to),
+      ...this.getInEdges(pathA).map((e) => e.from)
+    ]);
+    const neighborB = /* @__PURE__ */ new Set([
+      pathB,
+      ...this.getOutEdges(pathB).map((e) => e.to),
+      ...this.getInEdges(pathB).map((e) => e.from)
+    ]);
+    const bridges = [];
+    for (const path of neighborA) {
+      if (neighborB.has(path) && path !== pathA && path !== pathB) {
+        const node = this.graph.nodes[path];
+        if (node)
+          bridges.push(node);
+      }
+    }
+    return bridges.slice(0, limit);
+  }
+};
+
+// src/obsidian/vaultTools.ts
+var import_obsidian2 = require("obsidian");
+
+// src/obsidian/vaultSearch.ts
+async function searchVaultNotes(app, params) {
+  const {
+    query,
+    folder = "",
+    limit = 20,
+    searchContent = true,
+    searchFrontmatter = false,
+    caseSensitive = false
+  } = params;
+  const normalizedQuery = query.trim();
+  if (!normalizedQuery) {
+    throw new Error("Search query cannot be empty.");
+  }
+  const searchQuery = caseSensitive ? normalizedQuery : normalizedQuery.toLowerCase();
+  const terms = searchQuery.split(/\s+/).filter(Boolean);
+  const scoringTerms = terms.length > 1 ? [...terms, searchQuery] : terms;
+  const termDocFreq = /* @__PURE__ */ new Map();
+  const candidates = [];
+  const files = app.vault.getMarkdownFiles().filter((file) => folder ? file.path.startsWith(folder) : true);
+  let totalDocLength = 0;
+  for (const file of files) {
+    const content = await app.vault.cachedRead(file);
+    const searchText = buildSearchText(
+      file,
+      content,
+      searchContent,
+      searchFrontmatter
+    );
+    const normalizedSearchText = caseSensitive ? searchText : searchText.toLowerCase();
+    const docLength = normalizedSearchText.split(/\s+/).filter(Boolean).length || 1;
+    totalDocLength += docLength;
+    const basename = caseSensitive ? file.basename : file.basename.toLowerCase();
+    const path = caseSensitive ? file.path : file.path.toLowerCase();
+    const filenameMatched = terms.some(
+      (term) => basename.includes(term) || path.includes(term)
+    );
+    const termFreqs = /* @__PURE__ */ new Map();
+    let matchCount = filenameMatched ? 1 : 0;
+    for (const term of scoringTerms) {
+      let count = 0;
+      let cursor = 0;
+      while ((cursor = normalizedSearchText.indexOf(term, cursor)) !== -1) {
+        count++;
+        cursor += term.length;
+      }
+      if (count > 0) {
+        termFreqs.set(term, count);
+        termDocFreq.set(term, (termDocFreq.get(term) ?? 0) + 1);
+        matchCount += count;
+      }
+    }
+    if (matchCount === 0) {
+      continue;
+    }
+    const firstIndex = terms.map((term) => normalizedSearchText.indexOf(term)).filter((index) => index >= 0).sort((left, right) => left - right)[0];
+    candidates.push({
+      file,
+      searchText: normalizedSearchText,
+      termFreqs,
+      docLength,
+      excerpt: buildExcerpt(content, firstIndex),
+      matchCount,
+      line: firstIndex === void 0 ? 0 : content.slice(0, firstIndex).split("\n").length,
+      filenameMatched
+    });
+  }
+  const avgDocLength = candidates.length > 0 ? totalDocLength / candidates.length : 1;
+  return candidates.map(
+    (candidate) => scoreCandidate(
+      app,
+      candidate,
+      scoringTerms,
+      termDocFreq,
+      candidates.length,
+      avgDocLength
+    )
+  ).sort((left, right) => right.score - left.score).slice(0, Math.max(1, Math.min(limit, 100)));
+}
+function buildSearchText(file, content, searchContent, searchFrontmatter) {
+  const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---\n?/);
+  const frontmatter = frontmatterMatch?.[1] ?? "";
+  const body = frontmatterMatch ? content.slice(frontmatterMatch[0].length) : content;
+  const parts = [file.path, file.basename];
+  if (searchFrontmatter) {
+    parts.push(frontmatter);
+  }
+  if (searchContent) {
+    parts.push(body);
+  }
+  return parts.join("\n");
+}
+function buildExcerpt(content, firstIndex) {
+  if (firstIndex === void 0) {
+    return content.slice(0, 120).trim();
+  }
+  const start = Math.max(0, firstIndex - 60);
+  const end = Math.min(content.length, firstIndex + 120);
+  const excerpt = content.slice(start, end).replace(/\s+/g, " ").trim();
+  return `${start > 0 ? "\u2026" : ""}${excerpt}${end < content.length ? "\u2026" : ""}`;
+}
+function scoreCandidate(app, candidate, terms, termDocFreq, docCount, avgDocLength) {
+  const cache = app.metadataCache.getFileCache(candidate.file);
+  const frontmatterTitle = String(cache?.frontmatter?.["title"] ?? "");
+  const tags = cache?.tags?.map((tag) => tag.tag) ?? [];
+  const k1 = 1.2;
+  const b = 0.75;
+  let score = candidate.filenameMatched ? 2 : 0;
+  for (const term of terms) {
+    const tf = candidate.termFreqs.get(term) ?? 0;
+    if (tf === 0)
+      continue;
+    const df = termDocFreq.get(term) ?? 0;
+    const idf = Math.log(1 + (docCount - df + 0.5) / (df + 0.5));
+    const numerator = tf * (k1 + 1);
+    const denominator = tf + k1 * (1 - b + b * (candidate.docLength / avgDocLength));
+    score += idf * (numerator / denominator);
+  }
+  if (frontmatterTitle) {
+    const loweredTitle = frontmatterTitle.toLowerCase();
+    score += terms.filter((term) => loweredTitle.includes(term.toLowerCase())).length * 1.5;
+  }
+  if (tags.length > 0) {
+    score += terms.filter(
+      (term) => tags.some((tag) => tag.toLowerCase().includes(term.toLowerCase()))
+    ).length;
+  }
+  return {
+    path: candidate.file.path,
+    basename: candidate.file.basename,
+    score: Number(score.toFixed(4)),
+    excerpt: candidate.excerpt,
+    matchCount: candidate.matchCount,
+    line: candidate.line,
+    frontmatterTitle,
+    tags
+  };
+}
+
+// src/obsidian/vaultTools.ts
+function createVaultTools(app, getSettings) {
+  function normalizeVaultPath(path) {
+    return (0, import_obsidian2.normalizePath)(path.trim());
+  }
+  function checkWritable(path) {
+    const { writableFolders } = getSettings();
+    if (writableFolders.length === 0)
+      return;
+    const normalizedPath = normalizeVaultPath(path).toLowerCase();
+    const allowed = writableFolders.some((folder) => {
+      const normalizedFolder = normalizeVaultPath(folder).toLowerCase();
+      return normalizedPath === normalizedFolder || normalizedPath.startsWith(`${normalizedFolder}/`);
+    });
+    if (!allowed) {
+      throw new Error(
+        `Write not allowed for path "${path}". Check writableFolders setting.`
+      );
+    }
+  }
+  function resolveAbstractFile(path) {
+    const file = app.vault.getAbstractFileByPath(normalizeVaultPath(path));
+    if (!file) {
+      throw new Error(`Path not found: "${path}"`);
+    }
+    return file;
+  }
+  function resolveFile(path) {
+    const file = app.vault.getAbstractFileByPath(normalizeVaultPath(path));
+    if (!(file instanceof import_obsidian2.TFile)) {
+      throw new Error(`File not found: "${path}"`);
+    }
+    return file;
+  }
+  async function ensureFolder(path) {
+    const normalized = normalizeVaultPath(path);
+    if (!normalized)
+      return;
+    const existing = app.vault.getAbstractFileByPath(normalized);
+    if (existing instanceof import_obsidian2.TFolder)
+      return;
+    if (existing) {
+      throw new Error(`A file already exists at folder path "${normalized}"`);
+    }
+    const parts = normalized.split("/");
+    let current = "";
+    for (const part of parts) {
+      current = current ? `${current}/${part}` : part;
+      const currentExisting = app.vault.getAbstractFileByPath(current);
+      if (!currentExisting) {
+        await app.vault.createFolder(current);
+      } else if (!(currentExisting instanceof import_obsidian2.TFolder)) {
+        throw new Error(`A file already exists at "${current}"`);
+      }
+    }
+  }
+  async function ensureParentFolder(path) {
+    const segments = normalizeVaultPath(path).split("/");
+    segments.pop();
+    await ensureFolder(segments.join("/"));
+  }
+  function getFileMetadata(file) {
+    const cache = app.metadataCache.getFileCache(file);
+    return {
+      path: file.path,
+      basename: file.basename,
+      frontmatter: cache?.frontmatter ?? {},
+      tags: cache?.tags?.map((tag) => tag.tag) ?? [],
+      aliases: cache?.frontmatter?.["aliases"] ?? [],
+      headings: cache?.headings?.map((heading) => ({
+        level: heading.level,
+        heading: heading.heading
+      })) ?? [],
+      mtime: file.stat.mtime,
+      ctime: file.stat.ctime,
+      size: file.stat.size
+    };
+  }
+  async function readNote(path) {
+    const file = resolveFile(path);
+    const content = await app.vault.cachedRead(file);
+    return {
+      ...getFileMetadata(file),
+      content
+    };
+  }
+  function collectTagCounts(folder) {
+    const counts = /* @__PURE__ */ new Map();
+    for (const file of app.vault.getMarkdownFiles()) {
+      if (folder && !file.path.startsWith(folder))
+        continue;
+      const cache = app.metadataCache.getFileCache(file);
+      for (const tag of cache?.tags ?? []) {
+        counts.set(tag.tag, (counts.get(tag.tag) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries()).map(([tag, count]) => ({ tag, count })).sort((left, right) => right.count - left.count || left.tag.localeCompare(right.tag));
+  }
+  return [
+    {
+      descriptor: {
+        name: "obsidian.list_notes",
+        description: "\u5217\u51FA vault \u4E2D\u7684 Markdown \u6587\u4EF6\uFF0C\u652F\u6301\u6587\u4EF6\u5939\u8DEF\u5F84\u8FC7\u6EE4",
+        inputSchema: {
+          type: "object",
+          properties: {
+            folder: {
+              type: "string",
+              description: "\u53EF\u9009\uFF1A\u6587\u4EF6\u5939\u8DEF\u5F84\u524D\u7F00\uFF0C\u9ED8\u8BA4\u5217\u51FA\u5168\u90E8"
+            },
+            limit: {
+              type: "integer",
+              description: "\u6700\u591A\u8FD4\u56DE\u6570\u91CF\uFF0C\u9ED8\u8BA4 100",
+              default: 100
+            }
+          }
+        }
+      },
+      handler: async (args) => {
+        const folder = args["folder"] ?? "";
+        const limit = Math.max(
+          1,
+          Math.min(args["limit"] ?? 100, 500)
+        );
+        const matchedFiles = app.vault.getMarkdownFiles().filter((file) => folder ? file.path.startsWith(folder) : true).map((file) => ({
+          path: file.path,
+          basename: file.basename,
+          mtime: file.stat.mtime,
+          size: file.stat.size
+        }));
+        return {
+          total: matchedFiles.length,
+          files: matchedFiles.slice(0, limit)
+        };
+      }
+    },
+    {
+      descriptor: {
+        name: "obsidian.read_note",
+        description: "\u8BFB\u53D6\u6307\u5B9A\u7B14\u8BB0\u7684\u5B8C\u6574\u5185\u5BB9\u548C\u5143\u6570\u636E",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: {
+              type: "string",
+              description: "\u7B14\u8BB0\u8DEF\u5F84\uFF0C\u4F8B\u5982 Folder/Note.md"
+            }
+          },
+          required: ["path"]
+        }
+      },
+      handler: async (args) => readNote(args["path"])
+    },
+    {
+      descriptor: {
+        name: "obsidian.read_notes",
+        description: "\u6279\u91CF\u8BFB\u53D6\u591A\u4E2A\u7B14\u8BB0",
+        inputSchema: {
+          type: "object",
+          properties: {
+            paths: {
+              type: "array",
+              description: "\u7B14\u8BB0\u8DEF\u5F84\u5217\u8868",
+              items: { type: "string" }
+            }
+          },
+          required: ["paths"]
+        }
+      },
+      handler: async (args) => {
+        const paths = args["paths"] ?? [];
+        const notes = await Promise.all(paths.map((path) => readNote(path)));
+        return {
+          count: notes.length,
+          notes
+        };
+      }
+    },
+    {
+      descriptor: {
+        name: "obsidian.write_note",
+        description: "\u5199\u5165\u6216\u8986\u76D6\u7B14\u8BB0\u5185\u5BB9\uFF1B\u5982\u4E0D\u5B58\u5728\u5219\u81EA\u52A8\u521B\u5EFA\u7236\u76EE\u5F55\u548C\u6587\u4EF6",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: { type: "string", description: "\u7B14\u8BB0\u8DEF\u5F84" },
+            content: { type: "string", description: "\u5199\u5165\u7684\u5B8C\u6574\u5185\u5BB9" }
+          },
+          required: ["path", "content"]
+        }
+      },
+      handler: async (args) => {
+        const path = normalizeVaultPath(args["path"]);
+        const content = args["content"];
+        checkWritable(path);
+        await ensureParentFolder(path);
+        const existing = app.vault.getAbstractFileByPath(path);
+        if (existing instanceof import_obsidian2.TFile) {
+          await app.vault.modify(existing, content);
+        } else {
+          await app.vault.create(path, content);
+        }
+        return { success: true, path };
+      }
+    },
+    {
+      descriptor: {
+        name: "obsidian.append_to_note",
+        description: "\u5411\u7B14\u8BB0\u672B\u5C3E\u8FFD\u52A0\u5185\u5BB9",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: { type: "string", description: "\u7B14\u8BB0\u8DEF\u5F84" },
+            content: { type: "string", description: "\u8FFD\u52A0\u7684\u5185\u5BB9" },
+            createIfMissing: {
+              type: "boolean",
+              description: "\u6587\u4EF6\u4E0D\u5B58\u5728\u65F6\u662F\u5426\u81EA\u52A8\u521B\u5EFA",
+              default: false
+            }
+          },
+          required: ["path", "content"]
+        }
+      },
+      handler: async (args) => {
+        const path = normalizeVaultPath(args["path"]);
+        const content = args["content"];
+        const createIfMissing = args["createIfMissing"] ?? false;
+        checkWritable(path);
+        const existing = app.vault.getAbstractFileByPath(path);
+        if (existing instanceof import_obsidian2.TFile) {
+          await app.vault.append(existing, content);
+          return { success: true, path };
+        }
+        if (!createIfMissing) {
+          throw new Error(`File not found: "${path}"`);
+        }
+        await ensureParentFolder(path);
+        await app.vault.create(path, content);
+        return { success: true, path, created: true };
+      }
+    },
+    {
+      descriptor: {
+        name: "obsidian.update_note",
+        description: "\u5BF9\u7B14\u8BB0\u6267\u884C\u7CBE\u786E\u6587\u672C\u66FF\u6362",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: { type: "string", description: "\u7B14\u8BB0\u8DEF\u5F84" },
+            oldString: { type: "string", description: "\u5F85\u66FF\u6362\u6587\u672C" },
+            newString: { type: "string", description: "\u66FF\u6362\u540E\u7684\u6587\u672C" },
+            replaceAll: {
+              type: "boolean",
+              description: "\u662F\u5426\u66FF\u6362\u5168\u90E8\u5339\u914D\u9879",
+              default: false
+            }
+          },
+          required: ["path", "oldString", "newString"]
+        }
+      },
+      handler: async (args) => {
+        const path = normalizeVaultPath(args["path"]);
+        const oldString = args["oldString"];
+        const newString = args["newString"];
+        const replaceAll = args["replaceAll"] ?? false;
+        checkWritable(path);
+        if (!oldString) {
+          throw new Error("oldString cannot be empty.");
+        }
+        const file = resolveFile(path);
+        let occurrences = 0;
+        await app.vault.process(file, (data) => {
+          occurrences = data.split(oldString).length - 1;
+          if (occurrences === 0) {
+            throw new Error(`String not found: "${oldString}"`);
+          }
+          return replaceAll ? data.split(oldString).join(newString) : data.replace(oldString, newString);
+        });
+        return {
+          success: true,
+          path,
+          replaced: replaceAll ? occurrences : 1
+        };
+      }
+    },
+    {
+      descriptor: {
+        name: "obsidian.update_frontmatter",
+        description: "\u539F\u5B50\u5316\u66F4\u65B0\u7B14\u8BB0 frontmatter",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: { type: "string", description: "\u7B14\u8BB0\u8DEF\u5F84" },
+            set: {
+              type: "object",
+              description: "\u8981\u5199\u5165\u6216\u8986\u76D6\u7684 frontmatter \u5B57\u6BB5"
+            },
+            remove: {
+              type: "array",
+              description: "\u8981\u5220\u9664\u7684 frontmatter \u952E\u5217\u8868",
+              items: { type: "string" }
+            }
+          },
+          required: ["path"]
+        }
+      },
+      handler: async (args) => {
+        const path = normalizeVaultPath(args["path"]);
+        const setValues = args["set"] ?? {};
+        const removeKeys = args["remove"] ?? [];
+        checkWritable(path);
+        const file = resolveFile(path);
+        await app.fileManager.processFrontMatter(file, (frontmatter) => {
+          for (const [key, value] of Object.entries(setValues)) {
+            frontmatter[key] = value;
+          }
+          for (const key of removeKeys) {
+            delete frontmatter[key];
+          }
+        });
+        return {
+          success: true,
+          path,
+          frontmatter: app.metadataCache.getFileCache(file)?.frontmatter ?? {}
+        };
+      }
+    },
+    {
+      descriptor: {
+        name: "obsidian.get_note_metadata",
+        description: "\u83B7\u53D6\u7B14\u8BB0\u7684 frontmatter\u3001tags\u3001headings \u7B49\u5143\u6570\u636E",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: { type: "string", description: "\u7B14\u8BB0\u8DEF\u5F84" }
+          },
+          required: ["path"]
+        }
+      },
+      handler: async (args) => getFileMetadata(resolveFile(args["path"]))
+    },
+    {
+      descriptor: {
+        name: "obsidian.get_file_cache",
+        description: "\u8BFB\u53D6 Obsidian metadata cache \u4E2D\u8BE5\u6587\u4EF6\u7684\u539F\u59CB\u7F13\u5B58\u7ED3\u6784",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: { type: "string", description: "\u7B14\u8BB0\u8DEF\u5F84" }
+          },
+          required: ["path"]
+        }
+      },
+      handler: async (args) => {
+        const file = resolveFile(args["path"]);
+        return {
+          path: file.path,
+          cache: app.metadataCache.getFileCache(file)
+        };
+      }
+    },
+    {
+      descriptor: {
+        name: "obsidian.resolve_link",
+        description: "\u6309 Obsidian \u94FE\u63A5\u89E3\u6790\u89C4\u5219\u89E3\u6790 linkpath",
+        inputSchema: {
+          type: "object",
+          properties: {
+            linkpath: { type: "string", description: "\u5F85\u89E3\u6790\u94FE\u63A5\uFF0C\u5982 Note \u6216 Folder/Note" },
+            sourcePath: { type: "string", description: "\u6E90\u6587\u4EF6\u8DEF\u5F84\uFF0C\u7528\u4E8E\u76F8\u5BF9\u89E3\u6790" },
+            omitMdExtension: {
+              type: "boolean",
+              description: "\u751F\u6210 linktext \u65F6\u662F\u5426\u7701\u7565 .md",
+              default: true
+            }
+          },
+          required: ["linkpath", "sourcePath"]
+        }
+      },
+      handler: async (args) => {
+        const linkpath = args["linkpath"];
+        const sourcePath = normalizeVaultPath(args["sourcePath"]);
+        const omitMdExtension = args["omitMdExtension"] ?? true;
+        const destination = app.metadataCache.getFirstLinkpathDest(
+          linkpath,
+          sourcePath
+        );
+        if (!destination) {
+          return {
+            linkpath,
+            sourcePath,
+            resolved: false,
+            file: null,
+            linktext: null
+          };
+        }
+        return {
+          linkpath,
+          sourcePath,
+          resolved: true,
+          file: {
+            path: destination.path,
+            basename: destination.basename
+          },
+          linktext: app.metadataCache.fileToLinktext(
+            destination,
+            sourcePath,
+            omitMdExtension
+          )
+        };
+      }
+    },
+    {
+      descriptor: {
+        name: "obsidian.get_link_index",
+        description: "\u83B7\u53D6\u6307\u5B9A\u7B14\u8BB0\u5728 metadata cache \u4E2D\u7684 resolved/unresolved links \u7EDF\u8BA1",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: { type: "string", description: "\u7B14\u8BB0\u8DEF\u5F84" }
+          },
+          required: ["path"]
+        }
+      },
+      handler: async (args) => {
+        const path = normalizeVaultPath(args["path"]);
+        resolveFile(path);
+        return {
+          path,
+          resolvedLinks: app.metadataCache.resolvedLinks[path] ?? {},
+          unresolvedLinks: app.metadataCache.unresolvedLinks[path] ?? {}
+        };
+      }
+    },
+    {
+      descriptor: {
+        name: "obsidian.list_tags",
+        description: "\u7EDF\u8BA1 vault \u6216\u6307\u5B9A\u76EE\u5F55\u4E0B\u7684\u6807\u7B7E\u51FA\u73B0\u6B21\u6570",
+        inputSchema: {
+          type: "object",
+          properties: {
+            folder: {
+              type: "string",
+              description: "\u53EF\u9009\uFF1A\u9650\u5B9A\u76EE\u5F55\u524D\u7F00"
+            },
+            limit: {
+              type: "integer",
+              description: "\u6700\u5927\u8FD4\u56DE\u6570\u91CF\uFF0C\u9ED8\u8BA4 100",
+              default: 100
+            }
+          }
+        }
+      },
+      handler: async (args) => {
+        const folder = args["folder"] ?? "";
+        const limit = Math.max(
+          1,
+          Math.min(args["limit"] ?? 100, 500)
+        );
+        const tags = collectTagCounts(folder);
+        return {
+          total: tags.length,
+          tags: tags.slice(0, limit)
+        };
+      }
+    },
+    {
+      descriptor: {
+        name: "obsidian.search_notes",
+        description: "\u641C\u7D22\u7B14\u8BB0\u8DEF\u5F84\u3001\u6807\u9898\u3001\u6807\u7B7E\u53CA\u6B63\u6587\u5185\u5BB9\uFF0C\u5E76\u8FD4\u56DE\u76F8\u5173\u6027\u6392\u5E8F\u7ED3\u679C",
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: { type: "string", description: "\u641C\u7D22\u5173\u952E\u8BCD" },
+            folder: {
+              type: "string",
+              description: "\u53EF\u9009\uFF1A\u9650\u5B9A\u76EE\u5F55\u524D\u7F00"
+            },
+            limit: {
+              type: "integer",
+              description: "\u6700\u5927\u8FD4\u56DE\u6570\u91CF\uFF0C\u9ED8\u8BA4 20",
+              default: 20
+            },
+            searchContent: {
+              type: "boolean",
+              description: "\u662F\u5426\u641C\u7D22\u6B63\u6587",
+              default: true
+            },
+            searchFrontmatter: {
+              type: "boolean",
+              description: "\u662F\u5426\u641C\u7D22 frontmatter \u539F\u6587",
+              default: false
+            },
+            caseSensitive: {
+              type: "boolean",
+              description: "\u662F\u5426\u533A\u5206\u5927\u5C0F\u5199",
+              default: false
+            }
+          },
+          required: ["query"]
+        }
+      },
+      handler: async (args) => {
+        const results = await searchVaultNotes(app, {
+          query: args["query"],
+          folder: args["folder"],
+          limit: args["limit"],
+          searchContent: args["searchContent"],
+          searchFrontmatter: args["searchFrontmatter"],
+          caseSensitive: args["caseSensitive"]
+        });
+        return {
+          query: args["query"],
+          count: results.length,
+          results
+        };
+      }
+    },
+    {
+      descriptor: {
+        name: "obsidian.move_note",
+        description: "\u79FB\u52A8\u6216\u91CD\u547D\u540D\u7B14\u8BB0\uFF0C\u5E76\u6309 Obsidian \u504F\u597D\u66F4\u65B0\u94FE\u63A5",
+        inputSchema: {
+          type: "object",
+          properties: {
+            oldPath: { type: "string", description: "\u539F\u59CB\u8DEF\u5F84" },
+            newPath: { type: "string", description: "\u65B0\u8DEF\u5F84" }
+          },
+          required: ["oldPath", "newPath"]
+        }
+      },
+      handler: async (args) => {
+        const oldPath = normalizeVaultPath(args["oldPath"]);
+        const newPath = normalizeVaultPath(args["newPath"]);
+        checkWritable(oldPath);
+        checkWritable(newPath);
+        await ensureParentFolder(newPath);
+        const file = resolveFile(oldPath);
+        await app.fileManager.renameFile(file, newPath);
+        return { success: true, oldPath, newPath };
+      }
+    },
+    {
+      descriptor: {
+        name: "obsidian.delete_note",
+        description: "\u5220\u9664\u7B14\u8BB0\uFF0C\u53EF\u9009\u62E9\u6C38\u4E45\u5220\u9664\u6216\u79FB\u52A8\u5230\u56DE\u6536\u7AD9",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: { type: "string", description: "\u7B14\u8BB0\u8DEF\u5F84" },
+            permanent: {
+              type: "boolean",
+              description: "\u662F\u5426\u6C38\u4E45\u5220\u9664",
+              default: false
+            }
+          },
+          required: ["path"]
+        }
+      },
+      handler: async (args) => {
+        const path = normalizeVaultPath(args["path"]);
+        const permanent = args["permanent"] ?? false;
+        checkWritable(path);
+        const file = resolveFile(path);
+        if (permanent) {
+          await app.vault.delete(file, true);
+        } else {
+          await app.fileManager.trashFile(file);
+        }
+        return { success: true, path, permanent };
+      }
+    },
+    {
+      descriptor: {
+        name: "obsidian.manage_folder",
+        description: "\u521B\u5EFA\u3001\u91CD\u547D\u540D\u3001\u79FB\u52A8\u6216\u5220\u9664\u6587\u4EF6\u5939",
+        inputSchema: {
+          type: "object",
+          properties: {
+            operation: {
+              type: "string",
+              description: "\u64CD\u4F5C\u7C7B\u578B",
+              enum: ["create", "rename", "move", "delete"]
+            },
+            path: { type: "string", description: "\u6587\u4EF6\u5939\u8DEF\u5F84" },
+            newPath: {
+              type: "string",
+              description: "rename / move \u65F6\u7684\u65B0\u8DEF\u5F84"
+            },
+            permanent: {
+              type: "boolean",
+              description: "delete \u65F6\u662F\u5426\u6C38\u4E45\u5220\u9664",
+              default: false
+            }
+          },
+          required: ["operation", "path"]
+        }
+      },
+      handler: async (args) => {
+        const operation = args["operation"];
+        const path = normalizeVaultPath(args["path"]);
+        const newPath = args["newPath"];
+        const permanent = args["permanent"] ?? false;
+        checkWritable(path);
+        if (operation === "create") {
+          await ensureFolder(path);
+          return { success: true, operation, path };
+        }
+        const folder = resolveAbstractFile(path);
+        if (!(folder instanceof import_obsidian2.TFolder)) {
+          throw new Error(`Folder not found: "${path}"`);
+        }
+        if (operation === "delete") {
+          if (permanent) {
+            await app.vault.delete(folder, true);
+          } else {
+            await app.fileManager.trashFile(folder);
+          }
+          return { success: true, operation, path, permanent };
+        }
+        if (!newPath) {
+          throw new Error(`newPath is required for "${operation}"`);
+        }
+        const normalizedNewPath = normalizeVaultPath(newPath);
+        checkWritable(normalizedNewPath);
+        await ensureParentFolder(normalizedNewPath);
+        await app.fileManager.renameFile(folder, normalizedNewPath);
+        return {
+          success: true,
+          operation,
+          oldPath: path,
+          newPath: normalizedNewPath
+        };
+      }
+    }
+  ];
+}
+
+// src/obsidian/graphTools.ts
+function createGraphTools(app, graph) {
+  const tools = [
+    // ── get_backlinks
+    {
+      descriptor: {
+        name: "obsidian.get_backlinks",
+        description: "\u83B7\u53D6\u6307\u5B9A\u7B14\u8BB0\u7684\u6240\u6709\u5165\u94FE\uFF08\u8C01\u94FE\u63A5\u4E86\u5B83\uFF09\uFF0C\u542B\u94FE\u63A5\u4E0A\u4E0B\u6587",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: { type: "string", description: "\u7B14\u8BB0\u8DEF\u5F84" }
+          },
+          required: ["path"]
+        }
+      },
+      handler: async (args) => {
+        const path = args["path"];
+        const edges = graph.getInEdges(path);
+        return {
+          path,
+          backlinkCount: edges.length,
+          backlinks: edges.map((e) => ({
+            from: e.from,
+            type: e.type,
+            context: e.context,
+            heading: e.heading
+          }))
+        };
+      }
+    },
+    // ── get_outlinks
+    {
+      descriptor: {
+        name: "obsidian.get_outlinks",
+        description: "\u83B7\u53D6\u6307\u5B9A\u7B14\u8BB0\u7684\u6240\u6709\u51FA\u94FE\uFF08\u5B83\u94FE\u63A5\u4E86\u8C01\uFF09",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: { type: "string", description: "\u7B14\u8BB0\u8DEF\u5F84" }
+          },
+          required: ["path"]
+        }
+      },
+      handler: async (args) => {
+        const path = args["path"];
+        const edges = graph.getOutEdges(path);
+        return {
+          path,
+          outlinkCount: edges.length,
+          outlinks: edges.map((e) => ({
+            to: e.to,
+            type: e.type,
+            context: e.context
+          }))
+        };
+      }
+    },
+    // ── expand_graph
+    {
+      descriptor: {
+        name: "obsidian.expand_graph",
+        description: "\u4ECE\u6307\u5B9A\u7B14\u8BB0\u51FA\u53D1\uFF0CBFS \u6269\u5C55\u5C40\u90E8\u5B50\u56FE",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: { type: "string", description: "\u8D77\u59CB\u7B14\u8BB0\u8DEF\u5F84" },
+            depth: {
+              type: "integer",
+              description: "\u6269\u5C55\u6DF1\u5EA6\uFF0C\u9ED8\u8BA4 2",
+              default: 2
+            },
+            limitPerHop: {
+              type: "integer",
+              description: "\u6BCF\u5C42\u6700\u591A\u8282\u70B9\u6570\uFF0C\u9ED8\u8BA4 20",
+              default: 20
+            }
+          },
+          required: ["path"]
+        }
+      },
+      handler: async (args) => {
+        const path = args["path"];
+        const depth = args["depth"] ?? 2;
+        const limitPerHop = args["limitPerHop"] ?? 20;
+        const result = graph.expandNeighbors(path, depth, limitPerHop);
+        return {
+          centerPath: path,
+          nodeCount: result.nodes.length,
+          edgeCount: result.edges.length,
+          nodes: result.nodes,
+          edges: result.edges
+        };
+      }
+    },
+    // ── rank_related_notes
+    {
+      descriptor: {
+        name: "obsidian.rank_related_notes",
+        description: "\u7EFC\u5408\u53CC\u94FE\u5173\u7CFB\u3001\u6587\u672C\u5339\u914D\u3001\u6807\u7B7E\u7B49\u591A\u7EF4\u5EA6\u5BF9\u7B14\u8BB0\u8FDB\u884C\u76F8\u5173\u6027\u6392\u5E8F",
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: {
+              type: "string",
+              description: "\u641C\u7D22/\u4E3B\u9898\u67E5\u8BE2\u8BCD",
+              default: ""
+            },
+            startNote: {
+              type: "string",
+              description: "\u53EF\u9009\uFF1A\u8D77\u59CB\u7B14\u8BB0\u8DEF\u5F84\uFF0C\u7528\u4E8E\u8BA1\u7B97\u94FE\u63A5\u8DDD\u79BB"
+            },
+            limit: {
+              type: "integer",
+              description: "\u6700\u591A\u8FD4\u56DE\u6570\u91CF\uFF0C\u9ED8\u8BA4 10",
+              default: 10
+            },
+            depth: {
+              type: "integer",
+              description: "\u56FE\u6269\u5C55\u6DF1\u5EA6\uFF08\u5F71\u54CD\u5171\u5F15\u8BA1\u7B97\uFF09\uFF0C\u9ED8\u8BA4 2",
+              default: 2
+            }
+          }
+        }
+      },
+      handler: async (args) => {
+        const query = args["query"] ?? "";
+        const startNote = args["startNote"];
+        const limit = args["limit"] ?? 10;
+        const depth = args["depth"] ?? 2;
+        const results = graph.rankRelatedNotes(query, startNote, limit, depth);
+        return { query, startNote, count: results.length, results };
+      }
+    },
+    // ── find_bridge_notes
+    {
+      descriptor: {
+        name: "obsidian.find_bridge_notes",
+        description: "\u627E\u540C\u65F6\u8FDE\u63A5\u4E24\u4E2A\u7B14\u8BB0\u4E3B\u9898\u7684\u6865\u63A5\u7B14\u8BB0",
+        inputSchema: {
+          type: "object",
+          properties: {
+            pathA: { type: "string", description: "\u7B2C\u4E00\u4E2A\u7B14\u8BB0\u8DEF\u5F84" },
+            pathB: { type: "string", description: "\u7B2C\u4E8C\u4E2A\u7B14\u8BB0\u8DEF\u5F84" },
+            limit: {
+              type: "integer",
+              description: "\u6700\u591A\u8FD4\u56DE\u6570\u91CF\uFF0C\u9ED8\u8BA4 5",
+              default: 5
+            }
+          },
+          required: ["pathA", "pathB"]
+        }
+      },
+      handler: async (args) => {
+        const pathA = args["pathA"];
+        const pathB = args["pathB"];
+        const limit = args["limit"] ?? 5;
+        const bridges = graph.findBridgeNotes(pathA, pathB, limit);
+        return { pathA, pathB, count: bridges.length, bridges };
+      }
+    }
+  ];
+  return tools;
+}
+
+// src/obsidian/workspaceTools.ts
+var import_obsidian3 = require("obsidian");
+function createWorkspaceTools(app) {
+  return [
+    // ── get_active_note
+    {
+      descriptor: {
+        name: "obsidian.get_active_note",
+        description: "\u83B7\u53D6\u5F53\u524D\u6FC0\u6D3B\u7684\u7B14\u8BB0\u8DEF\u5F84\u548C\u5185\u5BB9",
+        inputSchema: { type: "object", properties: {} }
+      },
+      handler: async () => {
+        const file = app.workspace.getActiveFile();
+        if (!file)
+          return { active: null };
+        const content = await app.vault.read(file);
+        const cache = app.metadataCache.getFileCache(file);
+        return {
+          active: {
+            path: file.path,
+            basename: file.basename,
+            content,
+            frontmatter: cache?.frontmatter ?? {},
+            tags: cache?.tags?.map((t) => t.tag) ?? []
+          }
+        };
+      }
+    },
+    // ── open_note
+    {
+      descriptor: {
+        name: "obsidian.open_note",
+        description: "\u5728 Obsidian \u4E2D\u6253\u5F00\u6307\u5B9A\u7B14\u8BB0",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: { type: "string", description: "\u7B14\u8BB0\u8DEF\u5F84" },
+            newLeaf: {
+              type: "boolean",
+              description: "\u662F\u5426\u5728\u65B0\u6807\u7B7E\u9875\u6253\u5F00\uFF0C\u9ED8\u8BA4 false",
+              default: false
+            }
+          },
+          required: ["path"]
+        }
+      },
+      handler: async (args) => {
+        const path = (0, import_obsidian3.normalizePath)(args["path"]);
+        const newLeaf = args["newLeaf"] ?? false;
+        const file = app.vault.getAbstractFileByPath(path);
+        if (!file || !(file instanceof import_obsidian3.TFile)) {
+          throw new Error(`File not found: "${path}"`);
+        }
+        await app.workspace.getLeaf(newLeaf).openFile(file);
+        return { success: true, opened: path };
+      }
+    },
+    // ── list_open_tabs
+    {
+      descriptor: {
+        name: "obsidian.list_open_tabs",
+        description: "\u5217\u51FA\u5F53\u524D\u6240\u6709\u6253\u5F00\u7684\u6807\u7B7E\u9875",
+        inputSchema: { type: "object", properties: {} }
+      },
+      handler: async () => {
+        const leaves = [];
+        const activeFile = app.workspace.getActiveFile();
+        app.workspace.iterateAllLeaves((leaf) => {
+          const view = leaf.view;
+          const file = view.file;
+          if (file instanceof import_obsidian3.TFile) {
+            leaves.push({
+              path: file.path,
+              active: file.path === activeFile?.path
+            });
+          }
+        });
+        return { count: leaves.length, tabs: leaves };
+      }
+    },
+    {
+      descriptor: {
+        name: "obsidian.list_workspace_leaves",
+        description: "\u5217\u51FA\u5F53\u524D workspace \u4E2D\u7684\u5168\u90E8 leaves\uFF0C\u53EF\u6309 viewType \u8FC7\u6EE4",
+        inputSchema: {
+          type: "object",
+          properties: {
+            viewType: {
+              type: "string",
+              description: "\u53EF\u9009\uFF1A\u4EC5\u8FD4\u56DE\u6307\u5B9A viewType \u7684 leaves"
+            }
+          }
+        }
+      },
+      handler: async (args) => {
+        const viewType = args["viewType"]?.trim();
+        const activeFile = app.workspace.getActiveFile();
+        const leaves = [];
+        app.workspace.iterateAllLeaves((leaf) => {
+          const currentViewType = leaf.view.getViewType();
+          if (viewType && currentViewType !== viewType)
+            return;
+          const file = leaf.view.file;
+          leaves.push({
+            viewType: currentViewType,
+            path: file instanceof import_obsidian3.TFile ? file.path : null,
+            active: file instanceof import_obsidian3.TFile ? file.path === activeFile?.path : false
+          });
+        });
+        return {
+          count: leaves.length,
+          leaves
+        };
+      }
+    }
+  ];
+}
+
+// src/obsidian/commandTools.ts
+function createCommandTools(app, getSettings) {
+  return [
+    // ── list_commands
+    {
+      descriptor: {
+        name: "obsidian.list_commands",
+        description: "\u5217\u51FA\u5F53\u524D\u6240\u6709\u6CE8\u518C\u7684 Obsidian \u547D\u4EE4",
+        inputSchema: {
+          type: "object",
+          properties: {
+            filter: {
+              type: "string",
+              description: "\u53EF\u9009\uFF1A\u6309\u540D\u79F0\u5173\u952E\u8BCD\u8FC7\u6EE4"
+            }
+          }
+        }
+      },
+      handler: async (args) => {
+        const filter = args["filter"]?.toLowerCase().trim();
+        const commands = Object.values(
+          app.commands.commands
+        ).filter(
+          (cmd) => filter ? cmd.name.toLowerCase().includes(filter) || cmd.id.toLowerCase().includes(filter) : true
+        ).map((cmd) => ({ id: cmd.id, name: cmd.name }));
+        return { count: commands.length, commands };
+      }
+    },
+    // ── execute_command
+    {
+      descriptor: {
+        name: "obsidian.execute_command",
+        description: "\u6267\u884C Obsidian \u547D\u4EE4\uFF08\u901A\u8FC7\u547D\u4EE4 ID\uFF09",
+        inputSchema: {
+          type: "object",
+          properties: {
+            commandId: { type: "string", description: "\u547D\u4EE4 ID" }
+          },
+          required: ["commandId"]
+        }
+      },
+      handler: async (args) => {
+        if (!getSettings().allowCommandExecution) {
+          throw new Error("Command execution is disabled in settings.");
+        }
+        const commandId = args["commandId"];
+        const success = app.commands.executeCommandById(commandId);
+        return { commandId, success };
+      }
+    },
+    // ── list_installed_plugins
+    {
+      descriptor: {
+        name: "obsidian.list_installed_plugins",
+        description: "\u5217\u51FA\u5DF2\u5B89\u88C5\u7684\u7B2C\u4E09\u65B9\u63D2\u4EF6\u4FE1\u606F",
+        inputSchema: { type: "object", properties: {} }
+      },
+      handler: async () => {
+        const plugins = app.plugins;
+        const list = Object.values(plugins.manifests).map((m) => ({
+          id: m.id,
+          name: m.name,
+          version: m.version,
+          description: m.description,
+          enabled: plugins.enabledPlugins.has(m.id)
+        }));
+        return { count: list.length, plugins: list };
+      }
+    }
+  ];
+}
+
+// src/adapters/base.ts
+var BasePluginAdapter = class {
+  app;
+  constructor(app) {
+    this.app = app;
+  }
+  detect(app) {
+    const plugins = app.plugins;
+    return plugins.enabledPlugins.has(this.pluginId);
+  }
+  /** 获取第三方插件实例（类型不安全，运行时访问） */
+  getPluginInstance() {
+    return this.app.plugins.plugins[this.pluginId];
+  }
+};
+
+// src/adapters/dataviewAdapter.ts
+var DataviewAdapter = class extends BasePluginAdapter {
+  pluginId = "dataview";
+  constructor(app) {
+    super(app);
+  }
+  getCapabilities() {
+    return [
+      {
+        name: "plugin.dataview.query",
+        description: "\u6267\u884C Dataview DQL \u67E5\u8BE2\uFF0C\u8FD4\u56DE\u7ED3\u6784\u5316\u7ED3\u679C",
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: { type: "string", description: "DQL \u67E5\u8BE2\u8BED\u53E5" },
+            originFile: {
+              type: "string",
+              description: "\u53EF\u9009\uFF1A\u76F8\u5BF9\u89E3\u6790\u7684\u8D77\u59CB\u6587\u4EF6\u8DEF\u5F84"
+            }
+          },
+          required: ["query"]
+        }
+      },
+      {
+        name: "plugin.dataview.query_markdown",
+        description: "\u6267\u884C Dataview \u67E5\u8BE2\u5E76\u8FD4\u56DE Markdown \u7ED3\u679C",
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: { type: "string", description: "DQL \u67E5\u8BE2\u8BED\u53E5" },
+            originFile: {
+              type: "string",
+              description: "\u53EF\u9009\uFF1A\u76F8\u5BF9\u89E3\u6790\u7684\u8D77\u59CB\u6587\u4EF6\u8DEF\u5F84"
+            }
+          },
+          required: ["query"]
+        }
+      },
+      {
+        name: "plugin.dataview.get_page",
+        description: "\u901A\u8FC7 Dataview \u83B7\u53D6\u6307\u5B9A\u7B14\u8BB0\u7684\u5168\u90E8\u5C5E\u6027",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: { type: "string", description: "\u7B14\u8BB0\u8DEF\u5F84" },
+            originFile: {
+              type: "string",
+              description: "\u53EF\u9009\uFF1A\u76F8\u5BF9\u89E3\u6790\u7684\u8D77\u59CB\u6587\u4EF6\u8DEF\u5F84"
+            }
+          },
+          required: ["path"]
+        }
+      },
+      {
+        name: "plugin.dataview.list_pages",
+        description: "\u6309 Dataview source \u8868\u8FBE\u5F0F\u67E5\u8BE2\u9875\u9762\u96C6\u5408",
+        inputSchema: {
+          type: "object",
+          properties: {
+            source: {
+              type: "string",
+              description: "Dataview source \u8868\u8FBE\u5F0F\uFF0C\u7559\u7A7A\u8868\u793A\u5168\u90E8\u9875\u9762"
+            },
+            originFile: {
+              type: "string",
+              description: "\u53EF\u9009\uFF1A\u76F8\u5BF9\u89E3\u6790\u7684\u8D77\u59CB\u6587\u4EF6\u8DEF\u5F84"
+            }
+          }
+        }
+      },
+      {
+        name: "plugin.dataview.list_page_paths",
+        description: "\u6309 Dataview source \u8868\u8FBE\u5F0F\u8FD4\u56DE\u9875\u9762\u8DEF\u5F84\u5217\u8868",
+        inputSchema: {
+          type: "object",
+          properties: {
+            source: {
+              type: "string",
+              description: "Dataview source \u8868\u8FBE\u5F0F\uFF0C\u7559\u7A7A\u8868\u793A\u5168\u90E8\u9875\u9762"
+            },
+            originFile: {
+              type: "string",
+              description: "\u53EF\u9009\uFF1A\u76F8\u5BF9\u89E3\u6790\u7684\u8D77\u59CB\u6587\u4EF6\u8DEF\u5F84"
+            }
+          }
+        }
+      },
+      {
+        name: "plugin.dataview.evaluate",
+        description: "\u6267\u884C Dataview \u8868\u8FBE\u5F0F\u6C42\u503C",
+        inputSchema: {
+          type: "object",
+          properties: {
+            expression: { type: "string", description: "Dataview \u8868\u8FBE\u5F0F" },
+            context: {
+              type: "object",
+              description: "\u53EF\u9009\uFF1A\u8868\u8FBE\u5F0F\u4E0A\u4E0B\u6587\u53D8\u91CF"
+            },
+            originFile: {
+              type: "string",
+              description: "\u53EF\u9009\uFF1A\u76F8\u5BF9\u89E3\u6790\u7684\u8D77\u59CB\u6587\u4EF6\u8DEF\u5F84"
+            }
+          },
+          required: ["expression"]
+        }
+      }
+    ];
+  }
+  async call(toolName, args) {
+    const plugin = this.getPluginInstance();
+    const originFile = args["originFile"];
+    if (!plugin?.api) {
+      throw new Error("Dataview API not available");
+    }
+    if (toolName === "plugin.dataview.query") {
+      const result = await plugin.api.query(args["query"], originFile);
+      if (!result.successful) {
+        throw new Error(`Dataview query error: ${result.error}`);
+      }
+      return result.value;
+    }
+    if (toolName === "plugin.dataview.query_markdown") {
+      const result = await plugin.api.queryMarkdown(
+        args["query"],
+        originFile
+      );
+      if (!result.successful) {
+        throw new Error(`Dataview markdown query error: ${result.error}`);
+      }
+      return { markdown: result.value };
+    }
+    if (toolName === "plugin.dataview.get_page") {
+      const page = plugin.api.page(args["path"], originFile);
+      if (!page) {
+        throw new Error(`Dataview page not found: "${args["path"]}"`);
+      }
+      return page;
+    }
+    if (toolName === "plugin.dataview.list_pages") {
+      return plugin.api.pages(
+        args["source"],
+        originFile
+      );
+    }
+    if (toolName === "plugin.dataview.list_page_paths") {
+      const pages = plugin.api.pages(
+        args["source"],
+        originFile
+      );
+      const rawValues = Array.isArray(pages) ? pages : Array.isArray(pages?.values) ? pages.values : [];
+      return rawValues.map((page) => page?.file?.path).filter((path) => Boolean(path));
+    }
+    if (toolName === "plugin.dataview.evaluate") {
+      const result = plugin.api.evaluate(
+        args["expression"],
+        args["context"] ?? {},
+        originFile
+      );
+      if (!result.successful) {
+        throw new Error(`Dataview evaluate error: ${result.error}`);
+      }
+      return result.value;
+    }
+    throw new Error(`Unknown Dataview tool: "${toolName}"`);
+  }
+};
+
+// src/adapters/templaterAdapter.ts
+var import_obsidian4 = require("obsidian");
+var TemplaterAdapter = class extends BasePluginAdapter {
+  pluginId = "templater-obsidian";
+  constructor(app) {
+    super(app);
+  }
+  getCapabilities() {
+    return [
+      {
+        name: "plugin.templater.create_from_template",
+        description: "\u7528 Templater \u6A21\u677F\u521B\u5EFA\u65B0\u7B14\u8BB0",
+        inputSchema: {
+          type: "object",
+          properties: {
+            templatePath: {
+              type: "string",
+              description: "\u6A21\u677F\u6587\u4EF6\u8DEF\u5F84"
+            },
+            targetPath: {
+              type: "string",
+              description: "\u65B0\u7B14\u8BB0\u7684\u76EE\u6807\u8DEF\u5F84"
+            }
+          },
+          required: ["templatePath", "targetPath"]
+        }
+      }
+    ];
+  }
+  async call(toolName, args) {
+    const plugin = this.getPluginInstance();
+    if (!plugin?.templater) {
+      throw new Error("Templater API not available");
+    }
+    if (toolName === "plugin.templater.create_from_template") {
+      const templatePath = (0, import_obsidian4.normalizePath)(args["templatePath"]);
+      const targetPath = (0, import_obsidian4.normalizePath)(args["targetPath"]);
+      const templateFile = this.app.vault.getAbstractFileByPath(templatePath);
+      if (!(templateFile instanceof import_obsidian4.TFile)) {
+        throw new Error(`Template file not found: "${templatePath}"`);
+      }
+      const parts = targetPath.split("/");
+      const filename = parts.pop()?.replace(/\.md$/, "") ?? "NewNote";
+      const folderPath = parts.join("/");
+      const folder = folderPath ? this.app.vault.getAbstractFileByPath(folderPath) : this.app.vault.getRoot();
+      const newFile = await plugin.templater.create_new_note_from_template(
+        templateFile,
+        folder,
+        filename
+      );
+      return { success: true, path: newFile.path };
+    }
+    throw new Error(`Unknown Templater tool: "${toolName}"`);
+  }
+};
+
+// src/adapters/adapterRegistry.ts
+function createBuiltinAdapters(app) {
+  return [new DataviewAdapter(app), new TemplaterAdapter(app)];
+}
+function registerAdapters(app, registry) {
+  const adapters = createBuiltinAdapters(app);
+  for (const adapter of adapters) {
+    if (!adapter.detect(app))
+      continue;
+    const capabilities = adapter.getCapabilities();
+    const source = `adapter/${adapter.pluginId}`;
+    registry.registerMany(
+      capabilities.map((descriptor) => ({
+        descriptor,
+        handler: (args) => adapter.call(descriptor.name, args)
+      })),
+      source
+    );
+    console.log(
+      `[MCPBridge] Adapter loaded: "${adapter.pluginId}" (${capabilities.length} tools)`
+    );
+  }
+}
+
+// src/inject/injectionBridge.ts
+var InjectionBridge = class {
+  version;
+  registry;
+  constructor(version, registry) {
+    this.version = version;
+    this.registry = registry;
+  }
+  registerTool(descriptor, handler, sourceId = "inject/unknown") {
+    const source = sourceId.startsWith("inject/") ? sourceId : `inject/${sourceId}`;
+    this.registry.register(descriptor, handler, source);
+    console.log(`[MCPBridge] External tool registered: "${descriptor.name}" from "${source}"`);
+  }
+  registerTools(tools, sourceId = "inject/unknown") {
+    const source = sourceId.startsWith("inject/") ? sourceId : `inject/${sourceId}`;
+    for (const tool of tools) {
+      this.registry.register(tool.descriptor, tool.handler, source);
+    }
+    console.log(
+      `[MCPBridge] ${tools.length} tools registered from "${source}"`
+    );
+  }
+  unregisterTool(name) {
+    this.registry.unregister(name);
+  }
+  unregisterBySource(sourceId) {
+    const source = sourceId.startsWith("inject/") ? sourceId : `inject/${sourceId}`;
+    this.registry.unregisterBySource(source);
+    console.log(`[MCPBridge] Unregistered all tools from "${source}"`);
+  }
+  listTools() {
+    return this.registry.listBySource();
+  }
+};
+
+// src/main.ts
+var McpBridgePlugin = class extends import_obsidian5.Plugin {
+  settings;
+  httpServer;
+  toolRegistry;
+  auditLogger;
+  graphService;
+  injectionBridge;
+  async onload() {
+    await this.loadSettings();
+    this.toolRegistry = new ToolRegistry();
+    this.auditLogger = new AuditLogger(this.settings.enableAuditLog);
+    this.graphService = new GraphService(this.app);
+    this.httpServer = new McpHttpServer(
+      this.toolRegistry,
+      this.auditLogger,
+      () => this.settings
+    );
+    this.injectionBridge = new InjectionBridge(
+      this.manifest.version,
+      this.toolRegistry
+    );
+    window["__mcpBridge__"] = this.injectionBridge;
+    this.toolRegistry.registerMany(
+      createVaultTools(this.app, () => this.settings),
+      "obsidian/vault"
+    );
+    this.toolRegistry.registerMany(
+      createGraphTools(this.app, this.graphService),
+      "obsidian/graph"
+    );
+    this.toolRegistry.registerMany(
+      createWorkspaceTools(this.app),
+      "obsidian/workspace"
+    );
+    this.toolRegistry.registerMany(
+      createCommandTools(this.app, () => this.settings),
+      "obsidian/commands"
+    );
+    this.app.workspace.onLayoutReady(() => {
+      void this.initializeRuntime();
+    });
+    this.addSettingTab(new McpBridgeSettingsTab(this.app, this));
+    console.log("[MCPBridge] Plugin loaded.");
+  }
+  async onunload() {
+    await this.httpServer?.stop();
+    delete window["__mcpBridge__"];
+    console.log("[MCPBridge] Plugin unloaded.");
+  }
+  async loadSettings() {
+    this.settings = Object.assign(
+      {},
+      DEFAULT_SETTINGS,
+      await this.loadData()
+    );
+  }
+  async saveSettings() {
+    await this.saveData(this.settings);
+  }
+  async initializeRuntime() {
+    registerAdapters(this.app, this.toolRegistry);
+    await this.graphService.buildIndex();
+    this.registerGraphEvents();
+    await this.httpServer?.start();
+  }
+  registerGraphEvents() {
+    this.registerEvent(
+      this.app.metadataCache.on("resolve", (file) => {
+        if (file.extension === "md") {
+          void this.graphService.indexFile(file).catch((error) => {
+            console.error("[MCPBridge] Failed to index resolved file:", error);
+          });
+        }
+      })
+    );
+    this.registerEvent(
+      this.app.vault.on("delete", (file) => {
+        this.graphService.removeFile(file.path);
+      })
+    );
+    this.registerEvent(
+      this.app.vault.on("rename", (file, oldPath) => {
+        this.graphService.removeFile(oldPath);
+        if (file instanceof import_obsidian5.TFile && file.extension === "md") {
+          void this.graphService.indexFile(file).catch((error) => {
+            console.error("[MCPBridge] Failed to index renamed file:", error);
+          });
+        }
+      })
+    );
+  }
+};

@@ -1,0 +1,23 @@
+{
+  "name": "obsidian-mcp-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "node esbuild.config.mjs production",
+    "typecheck": "tsc --noEmit",
+    "test:regression": "esbuild test/tools-list-regression.test.ts --bundle --platform=node --format=cjs --alias:obsidian=./test/obsidian-stub.ts --outfile=tools-list-regression-test.cjs && node tools-list-regression-test.cjs",
+    "test:pipeline": "esbuild test/pipeline.test.ts --bundle --platform=node --format=cjs --alias:obsidian=./test/obsidian-stub.ts --outfile=pipeline-test.cjs && node pipeline-test.cjs",
+    "test:agent-safe": "esbuild test/agent-safe-tools.test.ts --bundle --platform=node --format=cjs --alias:obsidian=./test/obsidian-stub.ts --outfile=agent-safe-tools-test.cjs && node agent-safe-tools-test.cjs",
+    "test:raw-tools": "esbuild test/raw-tools.test.ts --bundle --platform=node --format=cjs --alias:obsidian=./test/obsidian-stub.ts --outfile=raw-tools-test.cjs && node raw-tools-test.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "esbuild": "^0.20.0",
+    "obsidian": "latest",
+    "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "marked": "^18.0.3"
+  }
+}

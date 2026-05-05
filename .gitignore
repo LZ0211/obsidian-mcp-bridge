@@ -1,0 +1,7 @@
+node_modules/
+npm-debug.log*
+*-test.cjs
+.graphify*
+test
+.claude
+.mcp-bridge-temp
